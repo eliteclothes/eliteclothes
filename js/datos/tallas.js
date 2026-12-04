@@ -38,10 +38,10 @@ const TIPOS_TALLA = {
     grupos: [{ l: ["Única"] }]
   },
   calzado: {
-    nombre: "Calzado (tallas europeas)",
-    ayuda: "Tallas europeas (EU). Para media talla escríbela en “Otra talla” (ej: 42.5).",
-    ejemplo: "42.5",
-    grupos: [{ l: Array.from({ length: 13 }, (_, i) => String(35 + i)) }]
+    nombre: "Calzado (talla americana)",
+    ayuda: "Talla americana (US), de la 7 a la 11 con medias tallas.",
+    sinOtra: true,
+    grupos: [{ l: ["7", "7.5", "8", "8.5", "9", "9.5", "10", "10.5", "11"] }]   // EDITA AQUÍ las tallas de calzado
   }
 };
 

@@ -106,6 +106,7 @@ $("#pPrecio").oninput = precioF; $("#pDesc").oninput = precioF;
 function pintarTallas() {
   const tipo = TIPOS_TALLA[$("#pTipoT").value] || TIPOS_TALLA.ropa;
   $("#tAyuda").textContent = tipo.ayuda; $("#pTallaX").placeholder = "Otra talla" + (tipo.ejemplo ? ` (ej: ${tipo.ejemplo})` : " (ej: Única)");
+  $("#pTallaX").parentElement.hidden = !!tipo.sinOtra;   // calzado: solo las tallas de la lista, sin "Otra talla"
   $("#presets").innerHTML = tipo.grupos.map(g => `${g.t ? `<span class="gt">${esc(g.t)}</span>` : ""}<div class="chips">${g.l.map(t => `<button type="button" data-t="${esc(t)}" class="${f.tallas.includes(t) ? "on" : ""}"${g.cm && g.cm[t] ? ` title="${g.cm[t]} cm"` : ""}>${esc(t)}</button>`).join("")}</div>`).join("");
   f.tallas.sort(ordenTalla);
   $("#selT").innerHTML = f.tallas.length ? f.tallas.map(t => `<span class="${f.stock[t] === 0 ? "ag" : ""}"><b>${esc(t)}</b><input type="number" min="0" step="1" inputmode="numeric" value="${f.stock[t] ?? 0}" data-s="${esc(t)}" aria-label="Unidades talla ${esc(t)}"><i data-q="${esc(t)}" title="Quitar">×</i></span>`).join("") : '<small class="mut">Aún no has elegido tallas.</small>';
