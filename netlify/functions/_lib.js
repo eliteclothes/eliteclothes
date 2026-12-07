@@ -97,13 +97,13 @@ async function enviarWhatsApp(p, items) {
 
 // Correo al dueño con el resumen del pedido (Resend: https://resend.com, plan gratis)
 async function enviarCorreo(p, items) {
-  const revisar = p.estado === "revisar";
+  const revisar = p.estado === "revisar", retiro = /^Retiro en sede/i.test(p.ciudad || "");
   const envioTxt = /por confirmar/i.test(p.ciudad || "") ? "Por confirmar con el cliente" : p.envio ? "$" + puntos(p.envio) : "Gratis";
-  const asunto = revisar ? `⚠️ Pedido por revisar ${p.ref} - $${puntos(p.total)}` : `🛍️ Nuevo pedido pagado ${p.ref} - $${puntos(p.total)}`;
+  const asunto = revisar ? `⚠️ Pedido por revisar ${p.ref} - $${puntos(p.total)}` : retiro ? `🏬 Pedido pagado para RETIRAR en sede ${p.ref} - $${puntos(p.total)}` : `🛍️ Nuevo pedido pagado ${p.ref} - $${puntos(p.total)}`;
   const filas = items.map(i => `<tr><td style="padding:6px 10px;border-bottom:1px solid #eee">${esc(i.cantidad)} × ${esc(i.nombre)} (talla ${esc(i.talla)})</td><td style="padding:6px 10px;border-bottom:1px solid #eee;text-align:right">$${puntos(i.precio * i.cantidad)}</td></tr>`).join("");
   const panel = origen() + "/admin/";
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1a1612">
-    <h2 style="margin:0 0 6px">${revisar ? "⚠️ Pedido por revisar" : "🛍️ ¡Nuevo pedido pagado!"}</h2>
+    <h2 style="margin:0 0 6px">${revisar ? "⚠️ Pedido por revisar" : retiro ? "🏬 ¡Pedido pagado para retirar en sede!" : "🛍️ ¡Nuevo pedido pagado!"}</h2>
     <p style="margin:0 0 14px;color:#7a6f60">Pedido <b>${esc(p.ref)}</b></p>
     ${/por confirmar/i.test(p.ciudad || "") ? '<p style="background:#fff1c2;padding:10px 12px;border-radius:8px">📍 Sector que no está en la lista: escríbele al cliente por WhatsApp para decirle el valor del domicilio.</p>' : ""}
     ${revisar ? '<p style="background:#f8dcc0;padding:10px 12px;border-radius:8px">El pago entró pero ya no había stock suficiente (o el monto no coincidía). Contacta al cliente o devuélvele el dinero desde Bold.</p>' : ""}
@@ -112,13 +112,13 @@ async function enviarCorreo(p, items) {
       <tr><td style="padding:8px 10px;font-weight:bold">Total</td><td style="padding:8px 10px;text-align:right;font-weight:bold">$${puntos(p.total)}</td></tr></table>
     <h3 style="margin:18px 0 6px">Cliente</h3>
     <p style="margin:0;line-height:1.6">${esc(p.nombre)}<br>Cédula: ${esc(p.cedula)}<br>Celular: ${esc(p.telefono)}<br>Correo: ${esc(p.correo)}</p>
-    <h3 style="margin:18px 0 6px">Enviar a</h3>
+    <h3 style="margin:18px 0 6px">${retiro ? "Lo recoge en" : "Enviar a"}</h3>
     <p style="margin:0;line-height:1.6">${esc(p.direccion)}<br>${esc(p.ciudad)}${p.departamento ? ", " + esc(p.departamento) : ""}${p.notas ? "<br><i>Notas: " + esc(p.notas) + "</i>" : ""}</p>
     <p style="margin:22px 0"><a href="${esc(panel)}" style="background:#1a1612;color:#fff;padding:12px 22px;border-radius:99px;text-decoration:none">Abrir el panel de pedidos</a></p></div>`;
   const texto = `${asunto}\n\n${items.map(i => `${i.cantidad} x ${i.nombre} (talla ${i.talla})`).join("\n")}\nEnvío: ${envioTxt}\nTotal: $${puntos(p.total)}\n\nCliente: ${p.nombre} - ${p.telefono} - ${p.correo}\nEnviar a: ${p.direccion}, ${p.ciudad}\n\nPanel: ${panel}`;
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: "Bearer " + env("RESEND_API_KEY"), "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env("AVISO_CORREO_DE") || "Elite Clothes <onboarding@resend.dev>", to: [env("AVISO_CORREO")], subject: asunto, html, text: texto })
+    body: JSON.stringify({ from: env("AVISO_CORREO_DE") || "Elite Clothes <onboarding@resend.dev>", to: env("AVISO_CORREO").split(/[,;\s]+/).filter(Boolean).slice(0, 10), subject: asunto, html, text: texto })
   });
   if (!r.ok) throw new Error("Correo " + r.status + ": " + (await r.text()));
 }
