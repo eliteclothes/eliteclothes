@@ -6,15 +6,18 @@ const { subirR2, borrarR2, claveDe } = require("./_r2");
 const TIPOS = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
 const VIEJA = "/storage/v1/object/public/fotos/";
 
-async function esAdmin(event) {
+// Devuelve "" si es el administrador; si no, el motivo (para que el panel diga qué falta).
+async function motivoNoAdmin(event) {
   const t = String((event.headers || {}).authorization || (event.headers || {}).Authorization || "").replace(/^Bearer\s+/i, "");
-  if (!t) return false;
+  if (!t) return "No llegó tu sesión. Cierra sesión y vuelve a entrar al panel.";
+  const permitidos = env("ADMIN_CORREO").toLowerCase().split(/[,;\s]+/).filter(Boolean);
+  if (!permitidos.length) return "Falta la variable ADMIN_CORREO en Netlify (y hacer un despliegue nuevo).";
   const base = env("SUPABASE_URL").replace(/\/+$/, ""), key = env("SUPABASE_SERVICE_KEY");
+  if (!base || !key) return "Faltan SUPABASE_URL o SUPABASE_SERVICE_KEY en Netlify.";
   const r = await fetch(`${base}/auth/v1/user`, { headers: { apikey: key, Authorization: "Bearer " + t } });
-  if (!r.ok) return false;
-  const u = await r.json(), mail = String(u.email || "").toLowerCase();
-  const ok = env("ADMIN_CORREO").toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  return !!mail && ok.includes(mail);
+  if (!r.ok) return `Supabase no aceptó tu sesión (${r.status}). Cierra sesión y entra de nuevo; si sigue, revisa SUPABASE_URL y SUPABASE_SERVICE_KEY.`;
+  const mail = String((await r.json()).email || "").toLowerCase();
+  return permitidos.includes(mail) ? "" : `Tu correo (${mail}) no está en ADMIN_CORREO de Netlify.`;
 }
 
 // Pasa a R2 hasta "max" fotos que todavía están en Supabase (productos y banners). Se llama varias veces hasta que "quedan" sea 0.
@@ -54,7 +57,8 @@ async function migrar(max) {
 exports.handler = async event => {
   if (event.httpMethod !== "POST") return json(405, { error: "Método no permitido" });
   try {
-    if (!(await esAdmin(event))) return json(401, { error: "Solo el administrador puede hacer esto. Entra de nuevo al panel." });
+    const motivo = await motivoNoAdmin(event);
+    if (motivo) return json(401, { error: motivo });
     let d; try { d = JSON.parse(event.body || "{}"); } catch (e) { return json(400, { error: "Datos inválidos." }); }
 
     if (d.accion === "subir") {
