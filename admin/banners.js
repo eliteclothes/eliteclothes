@@ -125,8 +125,7 @@ async function subirBan(file) {
   const mio = bf; mio.subiendo = true; $("#bGuardar").disabled = true; $("#bDrop").classList.add("sub");
   try {
     const { b, ext } = await reducirBan(file), path = `banner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    await api(`/storage/v1/object/fotos/${path}`, { method: "POST", body: b, headers: { "Content-Type": b.type, "x-upsert": "false" } });
-    const url = `${U}/storage/v1/object/public/fotos/${path}`;
+    const url = await subirFotoR2(b, path);
     if (bf !== mio) return borrarFotos([url]);
     if (mio.nueva) await borrarFotos([mio.nueva]);
     mio.nueva = url; mio.img = url; mio.px = 50; mio.py = 50; mio.iw = 0; mio.ih = 0; cargarDim();

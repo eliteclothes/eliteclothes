@@ -31,7 +31,22 @@ async function api(ruta, op = {}) {
 const fotoSrc = s => String(s || "").split("#p=")[0];
 const fotoPos = s => { const m = String(s || "").match(/#p=(\d{1,3}),(\d{1,3})/); return m ? `${Math.min(100, +m[1])}% ${Math.min(100, +m[2])}%` : "center"; };
 const rutaFoto = url => (url.split("/object/public/fotos/")[1] || "").split("#")[0];
-const borrarFotos = urls => { const p = urls.map(rutaFoto).filter(Boolean); return p.length ? api("/storage/v1/object/fotos", { method: "DELETE", json: { prefixes: p } }).catch(() => {}) : Promise.resolve(); };
+// Las fotos nuevas viven en Cloudflare R2 (función fotos); las viejas siguen en Supabase hasta que se pasen con "Pasar fotos a R2".
+async function fotosApi(cuerpo) {
+  const r = await fetch("/.netlify/functions/fotos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + await token() }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Error " + r.status);
+  return d;
+}
+const aBase64 = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = no; fr.readAsDataURL(b); });
+async function subirFotoR2(b, nombre) { return (await fotosApi({ accion: "subir", nombre, tipo: b.type, datos: await aBase64(b) })).url; }
+const borrarFotos = urls => {
+  const viejas = urls.map(rutaFoto).filter(Boolean), nuevas = urls.filter(u => u && !u.includes("/object/public/fotos/") && !u.startsWith("blob:"));
+  return Promise.all([
+    viejas.length ? api("/storage/v1/object/fotos", { method: "DELETE", json: { prefixes: viejas } }).catch(() => {}) : null,
+    nuevas.length ? fotosApi({ accion: "borrar", urls: nuevas }).catch(() => {}) : null
+  ]);
+};
 
 // ---------- arranque / login ----------
 $("#tNombre").textContent = TIENDA.nombre;
@@ -138,8 +153,7 @@ async function subir(files) {
     const marca = { url: URL.createObjectURL(file), sub: true }; f.imgs.push(marca.url); f.subiendo++; pintarFotos(f.imgs.length - 1);
     try {
       const { b, ext } = await reducir(file), path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      await api(`/storage/v1/object/fotos/${path}`, { method: "POST", body: b, headers: { "Content-Type": b.type, "x-upsert": "false" } });
-      const url = `${U}/storage/v1/object/public/fotos/${path}`, i = f.imgs.indexOf(marca.url);
+      const url = await subirFotoR2(b, path), i = f.imgs.indexOf(marca.url);
       if (i >= 0) { f.imgs[i] = url; f.nuevas.push(url); } else await borrarFotos([url]);
     } catch (x) { f.imgs = f.imgs.filter(u => u !== marca.url); toast("No se pudo subir la foto: " + x.message, true); }
     f.subiendo--; pintarFotos();
@@ -206,3 +220,17 @@ $("#fProd").onsubmit = async e => {
 };
 $("#bNuevo").onclick = () => abrir(null);
 iniciar();
+
+// ---------- pasar las fotos viejas (Supabase) a Cloudflare R2: se repite hasta que no quede ninguna ----------
+$("#bR2").onclick = async () => {
+  if (!confirm("Esto copia las fotos de productos y banners que siguen en Supabase a Cloudflare R2 y actualiza sus enlaces. Puede tardar unos minutos y no borra nada. ¿Continuar?")) return;
+  const b = $("#bR2"); b.disabled = true; let total = 0;
+  try {
+    for (let i = 0; i < 400; i++) {
+      const r = await fotosApi({ accion: "migrar", max: 4 }); total += r.hechas; b.textContent = `Pasando fotos… ${total}`;
+      if (!r.quedan || !r.hechas) { toast(r.quedan ? `Quedaron ${r.quedan} fotos sin pasar` : `Listo: ${total} fotos pasadas a R2`, !!r.quedan); break; }
+    }
+    cargar().catch(() => {});
+  } catch (e) { toast("No se pudo pasar las fotos: " + e.message, true); }
+  b.textContent = "Pasar fotos a R2"; b.disabled = false;
+};
